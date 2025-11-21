@@ -1,0 +1,32 @@
+# --- STAGE 1: Build & Dependency Installation ---
+FROM python:3.11-slim as builder 
+
+WORKDIR /app
+
+# Install system dependencies needed for database connectors (like MariaDB)
+# This step is often necessary for Python packages that require C libraries (e.g., mysqlclient, cryptography)
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends gcc default-libmysqlclient-dev && \
+    rm -rf /var/lib/apt/lists/*
+
+# Copy and install Python dependencies
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# --- STAGE 2: Final Runtime Image (Smaller, more secure) ---
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# Copy installed dependencies from the builder stage
+COPY --from=builder /usr/local/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
+
+# Copy your application source code (FastAPI files)
+# Assuming your main application directory is named 'app' inside 'backend/'
+COPY ./app /app/app  
+
+EXPOSE 8000
+
+# The command to start the server using Gunicorn and Uvicorn workers.
+# CRITICAL: Ensure 'app.main:app' matches your main file and FastAPI instance.
+CMD ["gunicorn", "app.main:app", "--workers", "4", "--worker-class", "uvicorn.workers.UvicornWorker", "--bind", "0.0.0.0:8000", "--proxy-headers"]
